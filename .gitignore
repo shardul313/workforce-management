@@ -1,0 +1,15 @@
+**/target/
+**/node_modules/
+**/dist/
+
+.env
+.env.*
+!.env.example
+
+*.log
+*.class
+
+.vscode/
+.idea/
+
+uploads/
