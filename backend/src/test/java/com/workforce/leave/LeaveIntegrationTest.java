@@ -186,6 +186,41 @@ class LeaveIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void overviewShowsOrganizationOrReportingTeamWithoutPrivateReason() throws Exception {
+        Long direct = submitId(employee, FRIDAY, MONDAY);
+        person("OUTSIDE", null);
+        Long outside = submitId(login(prefix + "OUTSIDE"), FRIDAY, MONDAY);
+
+        read(hr, "/overview?search=" + prefix + "&status=PENDING")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[?(@.id == " + outside + ")]").isNotEmpty())
+                .andExpect(jsonPath("$.data.content[0].reason").doesNotExist());
+        read(manager, "/overview?search=" + prefix + "&status=PENDING")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].id").value(direct));
+        read(login("manager1"), "/overview?search=" + prefix + "EMP")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(direct));
+        read(hr, "/overview?search=" + prefix + "&status=APPROVED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+        read(employee, "/overview").andExpect(status().isForbidden());
+        read(hr, "/overview?size=101").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void exposesGeneratedOpenApiAndSwaggerWithoutLogin() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.paths['/api/v1/leave/overview'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.security").isEmpty());
+        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
     private Long person(String suffix, Long managerId) {
         String code = prefix + suffix;
         Long id = jdbcTemplate.queryForObject("""

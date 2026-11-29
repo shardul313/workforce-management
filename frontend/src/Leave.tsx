@@ -6,10 +6,10 @@ import api from './api/axios'
 type Balance = { leaveTypeId: number; name: string; active: boolean; allocatedDays: number; reservedDays: number; consumedDays: number; availableDays: number }
 type Request = { id: number; employeeName: string; leaveTypeName: string; startDate: string; endDate: string; workingDays: number; status: string; reason: string; currentStepId: number | null; currentStepName: string | null; workflowVersion: number }
 type Detail = { request: Request; steps: { id: number; name: string; status: string; comment: string | null }[] }
-type Page = { content: Request[]; totalPages: number }
+type Page = { content: Pick<Request, 'id' | 'employeeName' | 'leaveTypeName' | 'startDate' | 'endDate' | 'workingDays' | 'status' | 'currentStepName'>[]; totalPages: number }
 type Envelope<T> = { data: T }
 type Employee = { id: number; employeeId: string; firstName: string; lastName: string }
-type Tab = 'requests' | 'inbox' | 'allocations'
+type Tab = 'requests' | 'inbox' | 'overview' | 'allocations'
 
 const yearNow = new Date().getFullYear()
 const dateLabel = (value: string) => new Date(value + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -24,6 +24,7 @@ export default function Leave({ token, roles, initialTab }: { token: string; rol
   const [tab, setTab] = useState<Tab>(initialTab === 'inbox' && canApprove ? 'inbox' : 'requests')
   const [year, setYear] = useState(yearNow)
   const [status, setStatus] = useState('')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [listing, setListing] = useState<Page | null>(null)
   const [balances, setBalances] = useState<Balance[]>([])
@@ -33,13 +34,15 @@ export default function Leave({ token, roles, initialTab }: { token: string; rol
   const [notice, setNotice] = useState('')
   const [revision, setRevision] = useState(0)
   const [selection, setSelection] = useState<number | 'new' | null>(null)
+  const showAction = tab !== 'overview' || admin
 
   useEffect(() => {
     if (tab === 'allocations') return
     const controller = new AbortController()
     const headers = { Authorization: 'Bearer ' + token }
     api.get<Envelope<Page>>('/leave/' + tab, {
-      headers, signal: controller.signal, params: { page, status: tab === 'requests' ? status || undefined : undefined },
+      headers, signal: controller.signal,
+      params: { page, status: tab === 'inbox' ? undefined : status || undefined, search: tab === 'overview' ? search : undefined },
     }).then(({ data }) => {
       if (controller.signal.aborted) return
       setListing(data.data)
@@ -50,7 +53,7 @@ export default function Leave({ token, roles, initialTab }: { token: string; rol
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [tab, page, status, revision, token])
+  }, [tab, page, status, search, revision, token])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -66,7 +69,7 @@ export default function Leave({ token, roles, initialTab }: { token: string; rol
 
   function changeTab(next: Tab) {
     if (tab === next) return
-    setTab(next); setPage(0); setProblem(''); setListing(null); setLoading(true); setNotice('')
+    setTab(next); setPage(0); setStatus(''); setSearch(''); setProblem(''); setListing(null); setLoading(true); setNotice('')
   }
 
   function saved(result: string) {
@@ -84,6 +87,7 @@ export default function Leave({ token, roles, initialTab }: { token: string; rol
     <nav className="leave-tabs" aria-label="Leave management">
       <button aria-pressed={tab === 'requests'} onClick={() => changeTab('requests')}>My leave</button>
       {canApprove && <button aria-pressed={tab === 'inbox'} onClick={() => changeTab('inbox')}>Approval inbox</button>}
+      {canApprove && <button aria-pressed={tab === 'overview'} onClick={() => changeTab('overview')}>{admin ? 'Organization leave' : 'Team leave'}</button>}
       {admin && <button aria-pressed={tab === 'allocations'} onClick={() => changeTab('allocations')}>Balance allocations</button>}
     </nav>
 
@@ -106,8 +110,11 @@ export default function Leave({ token, roles, initialTab }: { token: string; rol
 
     {tab === 'allocations' ? <Allocations token={token} /> : <section className="panel" aria-label="Leave requests">
       <div className="filters leave-list-heading">
-        <h2>{tab === 'inbox' ? 'Awaiting your decision' : 'My requests'}</h2>
-        {tab === 'requests' && <label>Status<select value={status} onChange={event => {
+        <h2>{tab === 'inbox' ? 'Awaiting your decision' : tab === 'overview' ? (admin ? 'Organization leave requests' : 'Team leave status') : 'My requests'}</h2>
+        {tab === 'overview' && <label>Employee<input value={search} placeholder="Name or employee code" onChange={event => {
+          setSearch(event.target.value); setPage(0); setLoading(true); setListing(null); setProblem('')
+        }} /></label>}
+        {tab !== 'inbox' && <label>Status<select value={status} onChange={event => {
           setStatus(event.target.value); setPage(0); setLoading(true); setListing(null); setProblem('')
         }}>
           <option value="">All statuses</option><option value="PENDING">Pending</option>
@@ -116,16 +123,16 @@ export default function Leave({ token, roles, initialTab }: { token: string; rol
       </div>
       {problem && <p className="error" role="alert">{problem} <button onClick={() => { setProblem(''); setLoading(true); setRevision(value => value + 1) }}>Retry</button></p>}
       <div className="table-scroll" aria-busy={loading}>
-        <table><thead><tr><th>{tab === 'inbox' ? 'Employee and leave type' : 'Leave type'}</th><th>Dates</th><th>Working days</th><th>Status</th><th>Action</th></tr></thead>
+        <table><thead><tr><th>{tab === 'requests' ? 'Leave type' : 'Employee and leave type'}</th><th>Dates</th><th>Working days</th><th>Status</th>{showAction && <th>Action</th>}</tr></thead>
           <tbody>{listing?.content.map(item => <tr key={item.id}>
-            <td><strong>{tab === 'inbox' ? item.employeeName : item.leaveTypeName}</strong>
-              {tab === 'inbox' && <small>{item.leaveTypeName}</small>}</td>
+            <td><strong>{tab === 'requests' ? item.leaveTypeName : item.employeeName}</strong>
+              {tab !== 'requests' && <small>{item.leaveTypeName}</small>}</td>
             <td>{dateLabel(item.startDate)} to {dateLabel(item.endDate)}</td><td>{item.workingDays}</td>
             <td><span className={'status leave-' + item.status.toLowerCase()}>{statusLabel(item.status)}</span>
               {item.currentStepName && <small>{item.currentStepName}</small>}</td>
-            <td><button onClick={() => setSelection(item.id)}>{tab === 'inbox' ? 'Review' : 'View details'}</button></td>
+            {showAction && <td><button onClick={() => setSelection(item.id)}>{tab === 'inbox' ? 'Review' : 'View details'}</button></td>}
           </tr>)}
-          {!listing?.content.length && <tr><td className="empty" colSpan={5}>
+          {!listing?.content.length && <tr><td className="empty" colSpan={showAction ? 5 : 4}>
             {loading ? 'Loading requests…' : problem ? 'Requests unavailable.' : tab === 'inbox' ? 'No requests await your decision.' : 'No leave requests found.'}
           </td></tr>}</tbody>
         </table>

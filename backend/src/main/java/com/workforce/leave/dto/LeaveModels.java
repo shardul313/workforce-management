@@ -37,5 +37,8 @@ public final class LeaveModels {
     public record Step(Long id, int order, String name, ApproverType approverType, Long assignedApproverId,
             ApprovalStatus status, Long actedBy, String comment, Instant actedAt) {}
 
+    public record OverviewItem(Long id, Long employeeId, String employeeName, String leaveTypeName,
+            LocalDate startDate, LocalDate endDate, int workingDays, LeaveStatus status, String currentStepName) {}
+
     public record Detail(Request request, List<Step> steps) {}
 }

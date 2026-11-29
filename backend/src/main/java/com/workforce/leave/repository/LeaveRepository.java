@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -144,6 +145,37 @@ public class LeaveRepository {
         args.addValue("size", page.getPageSize()).addValue("offset", page.getOffset());
         var rows = jdbc.query(SELECT + FROM + where + " ORDER BY r.created_at DESC, r.id DESC LIMIT :size OFFSET :offset",
                 args, REQUEST_MAPPER);
+        return new PageImpl<>(rows, page, total);
+    }
+
+    public Page<OverviewItem> overview(List<Long> reportIds, LeaveStatus status, String search, Pageable page) {
+        var filters = new StringBuilder(" WHERE true");
+        var args = new MapSqlParameterSource();
+        if (reportIds != null) {
+            filters.append(" AND r.employee_id IN (:reports)");
+            args.addValue("reports", reportIds);
+        }
+        if (status != null) {
+            filters.append(" AND r.status = :status");
+            args.addValue("status", status.name());
+        }
+        if (!search.isBlank()) {
+            filters.append("""
+                     AND (strpos(lower(e.employee_id), :search) > 0
+                          OR strpos(lower(e.first_name || ' ' || e.last_name), :search) > 0)
+                    """);
+            args.addValue("search", search.strip().toLowerCase(Locale.ROOT));
+        }
+        Long total = jdbc.queryForObject("SELECT count(*) " + FROM + filters, args, Long.class);
+        args.addValue("size", page.getPageSize()).addValue("offset", page.getOffset());
+        var rows = jdbc.query("""
+                SELECT r.id, r.employee_id, e.first_name || ' ' || e.last_name AS employee_name,
+                       t.name AS type_name, r.start_date, r.end_date, r.working_days, r.status, s.step_name
+                """ + FROM + filters + " ORDER BY r.created_at DESC, r.id DESC LIMIT :size OFFSET :offset",
+                args, (rs, row) -> new OverviewItem(rs.getLong("id"), rs.getLong("employee_id"),
+                        rs.getString("employee_name"), rs.getString("type_name"),
+                        rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class),
+                        rs.getInt("working_days"), LeaveStatus.valueOf(rs.getString("status")), rs.getString("step_name")));
         return new PageImpl<>(rows, page, total);
     }
 

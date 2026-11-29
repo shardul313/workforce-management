@@ -49,6 +49,14 @@ public class LeaveController {
         return ApiResponse.success("Leave requests retrieved", service.requests(status, page(page, size)));
     }
 
+    @GetMapping("/overview")
+    public ApiResponse<PageResponse<OverviewItem>> overview(
+            @RequestParam(required = false) LeaveStatus status,
+            @RequestParam(defaultValue = "") String search,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return ApiResponse.success("Leave overview retrieved", service.overview(status, search, page(page, size)));
+    }
+
     @GetMapping("/inbox")
     public ApiResponse<PageResponse<Request>> inbox(
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {

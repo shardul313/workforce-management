@@ -39,6 +39,9 @@ spring:
     deserialization:
       fail-on-unknown-properties: true
 
+springdoc:
+  paths-to-match: /api/v1/**
+
 management:
   endpoints:
     web:

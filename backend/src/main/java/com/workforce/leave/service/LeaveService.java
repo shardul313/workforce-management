@@ -11,6 +11,7 @@ import com.workforce.leave.repository.LeaveRepository;
 import com.workforce.reporting.repository.ReportingRepository;
 import com.workforce.workflow.service.LeaveApprovalEngine;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -64,6 +65,18 @@ public class LeaveService {
     public PageResponse<Request> inbox(Pageable page) {
         return PageResponse.from(leave.list(SecurityUtils.getCurrentEmployeeId(), true,
                 SecurityUtils.isHrAdmin(), LeaveStatus.PENDING, page));
+    }
+
+    @PreAuthorize("hasAnyRole('MANAGER', 'HR_ADMIN')")
+    public PageResponse<OverviewItem> overview(LeaveStatus status, String search, Pageable page) {
+        if (SecurityUtils.isHrAdmin()) {
+            return PageResponse.from(leave.overview(null, status, search, page));
+        }
+        List<Long> reportIds = employees.findAllReportIds(SecurityUtils.getCurrentEmployeeId());
+        if (reportIds.isEmpty()) {
+            return PageResponse.from(Page.empty(page));
+        }
+        return PageResponse.from(leave.overview(reportIds, status, search, page));
     }
 
     public Detail get(Long id) {
