@@ -8,6 +8,8 @@ npm install
 
 place .env file in folder - workforce-management
 
+run this sql script for creating the sample data - workforce-management\samples\workforce-demo-data.sql
+
 start docker 
 
 In your normal PowerShell window, run [docker version].
